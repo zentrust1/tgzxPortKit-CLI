@@ -174,7 +174,15 @@ pub fn fixed_size(r: &Recipe, p: &str) -> PResult<Option<u64>> {
 }
 
 /// Whether this build writes EROFS (dlkm partitions are always ext4).
+/// A per-partition `DEVICE_PARTITION_<P>_FILESYSTEM=erofs|ext4` in the
+/// device config overrides the global choice for that partition (for
+/// example building system_ext as ext4 when an old kernel rejects the
+/// EROFS image the builder writes for it).
 pub fn use_erofs(r: &Recipe, p: &str) -> bool {
+    let per_part = format!("DEVICE_PARTITION_{}_FILESYSTEM", p.to_uppercase());
+    if let Some(v) = r.device_cfg.get(&per_part) {
+        return v.eq_ignore_ascii_case("erofs");
+    }
     let key = if r.is_debug() { "DEVICE_IMAGE_OUTPUT_FILESYSTEM" } else { "DEVICE_IMAGE_RELEASE_OUTPUT_FILESYSTEM" };
     !p.contains("dlkm") && r.device_cfg.get(key).is_some_and(|v| v.eq_ignore_ascii_case("erofs"))
 }
