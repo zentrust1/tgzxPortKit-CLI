@@ -194,12 +194,20 @@ pub fn build_images(r: &Recipe, inp: &Inputs, l: &Layout, out: &Path) -> PResult
     let mut all: Vec<String> = inp.copy.iter().chain(&inp.use_).chain(&inp.create).cloned().collect();
     all.dedup();
     let mut imgs = BTreeMap::new();
+    // DEVICE_EROFS_COMPRESS=false builds plain (uncompressed) EROFS:
+    // old kernels (5.10) reject/fail to decompress the LZ4 big-pcluster
+    // layout (incompat ZERO_PADDING|COMPR_CFGS) that mkfs.erofs images
+    // for Android 12+ do not need. Default keeps compression on.
+    let erofs_compress = !r
+        .device_cfg
+        .get("DEVICE_EROFS_COMPRESS")
+        .is_some_and(|v| v.eq_ignore_ascii_case("false"));
     for p in ordered(&all) {
         let img = out.join(format!("{p}.img"));
         let mut ws = Workspace::open(&l.build(&p))?;
         let fixed = fixed_size(r, &p)?;
         if use_erofs(r, &p) {
-            build_erofs(&mut ws, &img, true)?;
+            build_erofs(&mut ws, &img, erofs_compress)?;
             // LP partition sizes are 512-byte sectors; pad to a whole block.
             let len = io(&img, std::fs::metadata(&img))?.len();
             let f = io(&img, std::fs::OpenOptions::new().write(true).open(&img))?;
